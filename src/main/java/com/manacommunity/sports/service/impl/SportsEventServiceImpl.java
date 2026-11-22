@@ -255,6 +255,42 @@ public class SportsEventServiceImpl implements SportsEventService {
         if (!reg.getUser().getId().equals(userId))
             throw new UnauthorizedActionException("You can only withdraw your own registration.");
 
+        if (reg.getStatus() == SportsEventRegistration.RegistrationStatus.WITHDRAWN
+                || reg.getStatus() == SportsEventRegistration.RegistrationStatus.REJECTED) {
+            throw new com.manacommunity.common.exception.InvalidInputException("This registration is already " + reg.getStatus().name().toLowerCase() + ".");
+        }
+
+        SportsEvent event = reg.getEvent();
+        if (event != null) {
+            Tournament tourney = event.getTournament();
+            if (event.getStatus() == SportsEvent.EventStatus.LIVE || event.getStatus() == SportsEvent.EventStatus.COMPLETED
+                    || (tourney != null && (tourney.getRegistrationStatus() == Tournament.EventStatus.LIVE
+                            || tourney.getRegistrationStatus() == Tournament.EventStatus.COMPLETED))) {
+                throw new com.manacommunity.common.exception.InvalidInputException("This event has already started. Please contact the organizers to withdraw.");
+            }
+
+            LocalDate regEnd = event.getRegistrationDateEnd() != null ? event.getRegistrationDateEnd()
+                    : (tourney != null ? tourney.getRegistrationDateEnd() : null);
+            boolean isRegOpen = Boolean.TRUE.equals(event.getActive())
+                    && event.getStatus() == SportsEvent.EventStatus.REGISTRATION_OPEN
+                    && (tourney == null || tourney.getRegistrationStatus() == null || tourney.getRegistrationStatus() == Tournament.EventStatus.REGISTRATION_OPEN)
+                    && (regEnd == null || !regEnd.isBefore(LocalDate.now()));
+
+            if (!isRegOpen) {
+                if (Boolean.FALSE.equals(event.getActive())
+                        || event.getStatus() == SportsEvent.EventStatus.REGISTRATION_CLOSED
+                        || (tourney != null && tourney.getRegistrationStatus() == Tournament.EventStatus.REGISTRATION_CLOSED)
+                        || (regEnd != null && regEnd.isBefore(LocalDate.now()))) {
+                    throw new com.manacommunity.common.exception.InvalidInputException("Registration is closed for this event. Please contact the organizers to withdraw.");
+                }
+                LocalDate start = event.getEventDateStart() != null ? event.getEventDateStart()
+                        : (tourney != null ? tourney.getEventDateStart() : null);
+                if (start != null && !LocalDate.now().isBefore(start)) {
+                    throw new com.manacommunity.common.exception.InvalidInputException("This event has already started. Please contact the organizers to withdraw.");
+                }
+            }
+        }
+
         reg.setStatus(SportsEventRegistration.RegistrationStatus.WITHDRAWN);
         regRepo.save(reg);
 
