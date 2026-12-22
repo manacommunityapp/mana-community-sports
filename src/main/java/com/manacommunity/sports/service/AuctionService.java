@@ -35,5 +35,7 @@ public interface AuctionService {
     PlayerWithBidResponse pickRandomPlayer(Long configId);
     
     AuctionPlayer createPlayer(Long configId, AuctionPlayerRequest req);
+    default void verifyConfigCommunity(Long configId, Long callerCommunityId) {}
+    default void verifyPlayerCommunity(Long playerId, Long callerCommunityId) {}
 }
 
