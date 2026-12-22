@@ -697,6 +697,47 @@ public class AuctionServiceImpl implements AuctionService {
 
         return response;
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void verifyConfigCommunity(Long configId, Long callerCommunityId) {
+        if (callerCommunityId == null) {
+            return;
+        }
+        AuctionConfig config = configRepo.findById(configId)
+                .orElseThrow(() -> new com.manacommunity.common.exception.ResourceNotFoundException("AuctionConfig", configId));
+        Long configCommunityId = resolveConfigCommunityId(config);
+        if (configCommunityId == null || !configCommunityId.equals(callerCommunityId)) {
+            throw new org.springframework.security.access.AccessDeniedException("Cross-community auction access denied");
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void verifyPlayerCommunity(Long playerId, Long callerCommunityId) {
+        if (callerCommunityId == null) {
+            return;
+        }
+        AuctionPlayer player = playerRepo.findById(playerId)
+                .orElseThrow(() -> new com.manacommunity.common.exception.ResourceNotFoundException("AuctionPlayer", playerId));
+        Long configCommunityId = resolveConfigCommunityId(player.getConfig());
+        if (configCommunityId == null || !configCommunityId.equals(callerCommunityId)) {
+            throw new org.springframework.security.access.AccessDeniedException("Cross-community auction player access denied");
+        }
+    }
+
+    private Long resolveConfigCommunityId(AuctionConfig config) {
+        if (config == null) {
+            return null;
+        }
+        if (config.getEvent() != null && config.getEvent().getCommunity() != null) {
+            return config.getEvent().getCommunity().getId();
+        }
+        if (config.getCreatedBy() != null && config.getCreatedBy().getCommunity() != null) {
+            return config.getCreatedBy().getCommunity().getId();
+        }
+        return null;
+    }
 }
 
 

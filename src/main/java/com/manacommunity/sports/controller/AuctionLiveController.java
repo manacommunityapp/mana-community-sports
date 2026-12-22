@@ -36,7 +36,7 @@ public class AuctionLiveController {
             @PathVariable Long configId,
             @AuthenticationPrincipal UserPrincipal principal) {
         permissionCheckService.requireAnyPermission(principal, VIEW_LIVE_AUCTION);
-        AppUser loggedInUser = loggedInUserService.resolve(principal);
+        verifyConfigScope(principal, configId);
         return ResponseEntity.ok(auctionService.getCurrentPlayer(configId));
     }
 
@@ -45,7 +45,7 @@ public class AuctionLiveController {
             @PathVariable Long configId,
             @AuthenticationPrincipal UserPrincipal principal) {
         permissionCheckService.requireAnyPermission(principal, VIEW_LIVE_AUCTION);
-        AppUser loggedInUser = loggedInUserService.resolve(principal);
+        verifyConfigScope(principal, configId);
         return ResponseEntity.ok(auctionService.pickRandomPlayer(configId));
     }
 
@@ -54,7 +54,7 @@ public class AuctionLiveController {
             @Valid @RequestBody BidRequest req,
             @AuthenticationPrincipal UserPrincipal principal) {
         permissionCheckService.requireAnyPermission(principal, CREATE_EDIT_LIVE_AUCTION);
-        AppUser loggedInUser = loggedInUserService.resolve(principal);
+        AppUser loggedInUser = verifyConfigScope(principal, req.configId());
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(toBidResponse(auctionService.placeBid(req, loggedInUser.getId())));
     }
@@ -64,7 +64,7 @@ public class AuctionLiveController {
             @Valid @RequestBody SoldPlayerRequest req,
             @AuthenticationPrincipal UserPrincipal principal) {
         permissionCheckService.requireAnyPermission(principal, CREATE_EDIT_LIVE_AUCTION);
-        AppUser loggedInUser = loggedInUserService.resolve(principal);
+        AppUser loggedInUser = verifyPlayerScope(principal, req.playerId());
         AuctionPlayer player = auctionService.soldPlayer(req, loggedInUser.getId());
         return ResponseEntity.ok(AuctionPlayerController.toResponse(player));
     }
@@ -74,7 +74,7 @@ public class AuctionLiveController {
             @PathVariable Long playerId,
             @AuthenticationPrincipal UserPrincipal principal) {
         permissionCheckService.requireAnyPermission(principal, CREATE_EDIT_LIVE_AUCTION);
-        AppUser loggedInUser = loggedInUserService.resolve(principal);
+        AppUser loggedInUser = verifyPlayerScope(principal, playerId);
         AuctionPlayer player = auctionService.passPlayer(playerId, loggedInUser.getId());
         return ResponseEntity.ok(AuctionPlayerController.toResponse(player));
     }
@@ -84,7 +84,7 @@ public class AuctionLiveController {
             @PathVariable Long playerId,
             @AuthenticationPrincipal UserPrincipal principal) {
         permissionCheckService.requireAnyPermission(principal, VIEW_LIVE_AUCTION);
-        AppUser loggedInUser = loggedInUserService.resolve(principal);
+        verifyPlayerScope(principal, playerId);
         return ResponseEntity.ok(auctionService.getBidHistory(playerId).stream()
                 .map(this::toBidResponse).toList());
     }
@@ -94,7 +94,7 @@ public class AuctionLiveController {
             @PathVariable Long configId,
             @AuthenticationPrincipal UserPrincipal principal) {
         permissionCheckService.requireAnyPermission(principal, VIEW_LIVE_AUCTION);
-        AppUser loggedInUser = loggedInUserService.resolve(principal);
+        verifyConfigScope(principal, configId);
         return ResponseEntity.ok(auctionTeamService.getTeams(configId).stream()
                 .map(this::toTeamResponse).toList());
     }
@@ -106,9 +106,25 @@ public class AuctionLiveController {
             @RequestParam(required = false) String status,
             @AuthenticationPrincipal UserPrincipal principal) {
         permissionCheckService.requireAnyPermission(principal, VIEW_LIVE_AUCTION);
-        AppUser loggedInUser = loggedInUserService.resolve(principal);
+        verifyConfigScope(principal, configId);
         return ResponseEntity.ok(auctionService.getPlayers(configId, category, status).stream()
                 .map(AuctionPlayerController::toResponse).toList());
+    }
+
+    private AppUser verifyConfigScope(UserPrincipal principal, Long configId) {
+        var ctx = loggedInUserService.resolveContext(principal);
+        if (!ctx.superAdmin()) {
+            auctionService.verifyConfigCommunity(configId, ctx.communityId());
+        }
+        return ctx.user();
+    }
+
+    private AppUser verifyPlayerScope(UserPrincipal principal, Long playerId) {
+        var ctx = loggedInUserService.resolveContext(principal);
+        if (!ctx.superAdmin()) {
+            auctionService.verifyPlayerCommunity(playerId, ctx.communityId());
+        }
+        return ctx.user();
     }
 
     private AuctionBidResponse toBidResponse(AuctionBid b) {

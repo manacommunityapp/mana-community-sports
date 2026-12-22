@@ -20,6 +20,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -41,18 +42,34 @@ public class TournamentController {
     private final com.manacommunity.sports.email.TournamentEmailService tournamentEmailService;
 
     @GetMapping("/announcement/{id}")
-    public ResponseEntity<com.manacommunity.sports.dto.email.TournamentAnnouncementEmailDTO> announcement(@PathVariable Long id) {
+    public ResponseEntity<com.manacommunity.sports.dto.email.TournamentAnnouncementEmailDTO> announcement(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        verifyTournamentCommunity(id, principal);
         return ResponseEntity.ok(tournamentEmailService.getTournamentAnnouncement(id));
     }
 
     /** Rendered HTML preview of the announcement email (open in a browser). */
     @GetMapping(value = "/announcement/{id}/preview", produces = org.springframework.http.MediaType.TEXT_HTML_VALUE)
-    public ResponseEntity<String> announcementPreview(@PathVariable Long id) {
+    public ResponseEntity<String> announcementPreview(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        verifyTournamentCommunity(id, principal);
         return ResponseEntity.ok(tournamentEmailService.renderAnnouncementHtml(id));
     }
 
     @GetMapping("/all")
     public ResponseEntity<List<TournamentResponse>> getAllTournaments(@AuthenticationPrincipal UserPrincipal principal) {
+        if (principal != null) {
+            var ctx = loggedInUserService.resolveContext(principal);
+            if (!ctx.superAdmin()) {
+                if (ctx.communityId() == null) {
+                    return ResponseEntity.ok(Collections.emptyList());
+                }
+                return ResponseEntity.ok(tournamentService.getCommunityTournaments(ctx.communityId())
+                        .stream().map(this::toResponse).toList());
+            }
+        }
         return ResponseEntity.ok(tournamentService.getAllTournaments().stream().map(this::toResponse).toList());
     }
 
@@ -64,7 +81,11 @@ public class TournamentController {
         AppUser loggedInUser = loggedInUserService.resolve(principal);
         Long targetCommunityId = communityId;
         if (!ROLE_SUPER_ADMIN.equals(loggedInUser.getRole())) {
-            targetCommunityId = loggedInUser.getCommunity() != null ? loggedInUser.getCommunity().getId() : null;
+            Long callerCommunityId = loggedInUser.getCommunity() != null ? loggedInUser.getCommunity().getId() : null;
+            if (communityId != null && !communityId.equals(callerCommunityId)) {
+                throw new AccessDeniedException("Cross-community tournament listing denied");
+            }
+            targetCommunityId = callerCommunityId;
         }
 
         if (targetCommunityId == null) {
@@ -75,13 +96,19 @@ public class TournamentController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<TournamentResponse> getTournamentById(@PathVariable Long id) {
-        return ResponseEntity.ok(toResponse(tournamentService.getTournamentById(id)));
+    public ResponseEntity<TournamentResponse> getTournamentById(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        Tournament tournament = verifyTournamentCommunity(id, principal);
+        return ResponseEntity.ok(toResponse(tournament));
     }
 
     @PreAuthorize("hasAnyRole('ADMIN','SPORTS_ADMIN','SUPER_ADMIN')")
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteTournament(@PathVariable Long id) {
+    public ResponseEntity<Void> deleteTournament(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        verifyTournamentCommunity(id, principal);
         tournamentService.deleteTournament(id);
         return ResponseEntity.noContent().build();
     }
@@ -91,7 +118,16 @@ public class TournamentController {
     public ResponseEntity<TournamentResponse> createTournament(
             @Valid @RequestBody TournamentRequest req,
             @AuthenticationPrincipal UserPrincipal principal) {
-        AppUser loggedInUser = loggedInUserService.resolve(principal);
+        var ctx = loggedInUserService.resolveContext(principal);
+        if (!ctx.superAdmin()) {
+            if (ctx.communityId() == null) {
+                throw new AccessDeniedException("User is not bound to a community");
+            }
+            if (req.getCommunityId() != null && !req.getCommunityId().equals(ctx.communityId())) {
+                throw new AccessDeniedException("Cross-community tournament creation denied");
+            }
+            req.setCommunityId(ctx.communityId());
+        }
         Tournament tournament = tournamentService.saveTournamentRecord(req, req.getAllowAdminChat());
         return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(tournament));
     }
@@ -99,7 +135,10 @@ public class TournamentController {
     @PreAuthorize("hasAnyRole('ADMIN','SPORTS_ADMIN','SUPER_ADMIN')")
     @PutMapping("/{id}/status")
     public ResponseEntity<TournamentResponse> updateStatus(
-            @PathVariable Long id, @RequestParam String status) {
+            @PathVariable Long id,
+            @RequestParam String status,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        verifyTournamentCommunity(id, principal);
         return ResponseEntity.ok(toResponse(tournamentService.updateStatus(id, status)));
     }
 
@@ -107,8 +146,9 @@ public class TournamentController {
     @PostMapping("/{id}/announce")
     public ResponseEntity<Map<String, Object>> announce(
             @PathVariable Long id,
-            @Valid @RequestBody TournamentAnnouncementRequest req) {
-        Tournament tournament = tournamentService.getTournamentById(id);
+            @Valid @RequestBody TournamentAnnouncementRequest req,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        Tournament tournament = verifyTournamentCommunity(id, principal);
         int sent = announcementService.announce(tournament, req);
         return ResponseEntity.ok(Map.of("sent", sent, "tournamentId", id));
     }
@@ -117,8 +157,9 @@ public class TournamentController {
     @PostMapping("/{id}/notify-open")
     public ResponseEntity<Map<String, Object>> notifyRegistrationOpen(
             @PathVariable Long id,
-            @RequestBody(required = false) Map<String, Object> body) {
-        Tournament tournament = tournamentService.getTournamentById(id);
+            @RequestBody(required = false) Map<String, Object> body,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        Tournament tournament = verifyTournamentCommunity(id, principal);
         String message = body != null && body.get("message") instanceof String m ? m
                 : "Registration for " + tournament.getName() + " is now open!";
         boolean sendEmail = body == null || !Boolean.FALSE.equals(body.get("sendEmail"));
@@ -130,6 +171,20 @@ public class TournamentController {
                 message, sendEmail, sendPush, null);
         int sent = announcementService.announce(tournament, req);
         return ResponseEntity.ok(Map.of("sent", sent, "tournamentId", id));
+    }
+
+    private Tournament verifyTournamentCommunity(Long tournamentId, UserPrincipal principal) {
+        Tournament tournament = tournamentService.getTournamentById(tournamentId);
+        if (principal != null) {
+            var ctx = loggedInUserService.resolveContext(principal);
+            if (!ctx.superAdmin()) {
+                Long tComm = tournament.getCommunity() != null ? tournament.getCommunity().getId() : null;
+                if (ctx.communityId() == null || !ctx.communityId().equals(tComm)) {
+                    throw new AccessDeniedException("Cross-community tournament access denied");
+                }
+            }
+        }
+        return tournament;
     }
 
     private TournamentResponse toResponse(Tournament t) {
