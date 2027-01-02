@@ -6,6 +6,16 @@ spring:
   application:
     name: mana-community-sports
 
+  data:
+    redis:
+      repositories:
+        enabled: false
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: ${REDIS_TIMEOUT:2s}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
+
   servlet:
     multipart:
       max-file-size: ${MAX_FILE_SIZE:5MB}
@@ -41,6 +51,9 @@ management:
       application: ${spring.application.name}
 
 app:
+  websocket:
+    redis:
+      enabled: ${REDIS_PUBSUB_ENABLED:false}
   mail:
     enabled: ${APP_MAIL_ENABLED:true}
     from: ${APP_MAIL_FROM:no-reply@manacommunity.app}

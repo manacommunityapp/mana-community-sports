@@ -15,6 +15,7 @@ import com.manacommunity.sports.service.VenueService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -54,11 +55,13 @@ public class VenueController {
     public ResponseEntity<VenueResponse> getVenueById(
             @PathVariable Long id,
             @AuthenticationPrincipal UserPrincipal principal) {
+        AppUser loggedInUser = loggedInUserService.resolve(principal);
+        assertVenueAccessible(venueService.getVenueById(id), loggedInUser);
         return ResponseEntity.ok(venueService.getVenueResponseById(id));
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN','SPORTS_ADMIN','COMMUNITY_ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN','SPORTS_ADMIN','COMMUNITY_ADMIN','SOCIETY_ADMIN')")
     public ResponseEntity<VenueResponse> createVenue(
             @RequestParam(required = false) Long communityId,
             @Valid @RequestBody VenueRequest request,
@@ -67,11 +70,15 @@ public class VenueController {
         Long targetCommunityId = communityId;
         if (!ROLE_SUPER_ADMIN.equals(loggedInUser.getRole())) {
             targetCommunityId = loggedInUser.getCommunity() != null ? loggedInUser.getCommunity().getId() : null;
+            if (targetCommunityId == null) {
+                throw new AccessDeniedException("User is not bound to a community");
+            }
         }
         return ResponseEntity.ok(venueService.createVenue(targetCommunityId, request));
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN','SPORTS_ADMIN','COMMUNITY_ADMIN','SOCIETY_ADMIN')")
     public ResponseEntity<VenueResponse> updateVenue(
             @PathVariable Long id,
             @Valid @RequestBody VenueRequest request,
@@ -79,6 +86,7 @@ public class VenueController {
         AppUser loggedInUser = loggedInUserService.resolve(principal);
 
         Venue existing = venueService.getVenueById(id);
+        assertVenueAccessible(existing, loggedInUser);
         boolean timingChanged = !Objects.equals(existing.getOpeningTime(), request.getOpeningTime())
                 || !Objects.equals(existing.getClosingTime(), request.getClosingTime());
         if (timingChanged) {
@@ -89,13 +97,24 @@ public class VenueController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN','COMMUNITY_ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN','SPORTS_ADMIN','COMMUNITY_ADMIN','SOCIETY_ADMIN')")
     public ResponseEntity<Void> deleteVenue(
             @PathVariable Long id,
             @AuthenticationPrincipal UserPrincipal principal) {
         AppUser loggedInUser = loggedInUserService.resolve(principal);
+        assertVenueAccessible(venueService.getVenueById(id), loggedInUser);
         venueService.deleteVenue(id);
         return ResponseEntity.noContent().build();
+    }
+
+    private void assertVenueAccessible(Venue venue, AppUser user) {
+        if (ROLE_SUPER_ADMIN.equals(user.getRole()) || venue.getCommunity() == null) {
+            return;
+        }
+        Long userCommunityId = user.getCommunity() != null ? user.getCommunity().getId() : null;
+        if (userCommunityId == null || !userCommunityId.equals(venue.getCommunity().getId())) {
+            throw new AccessDeniedException("Venue does not belong to caller community");
+        }
     }
 }
 

@@ -81,7 +81,7 @@ public class AuctionConfigController {
             @PathVariable Long id,
             @AuthenticationPrincipal UserPrincipal principal) {
         permissionCheckService.requireAnyPermission(principal, VIEW_AUCTION_CONFIG, VIEW_LIVE_AUCTION, VIEW_TEAMS_DASHBOARD, VIEW_PLAYER_POOL, VIEW_EVENT_REGISTRATIONS, VIEW_AUCTION_RESULTS, VIEW_SPORTS_MAIN);
-        AppUser loggedInUser = loggedInUserService.resolve(principal);
+        verifyConfigScope(principal, id);
         return ResponseEntity.ok(auctionService.getConfigResponse(id));
     }
 
@@ -91,7 +91,7 @@ public class AuctionConfigController {
             @PathVariable Long id,
             @AuthenticationPrincipal UserPrincipal principal) {
         permissionCheckService.requireAnyPermission(principal, VIEW_AUCTION_CONFIG, VIEW_LIVE_AUCTION, VIEW_TEAMS_DASHBOARD, VIEW_PLAYER_POOL, VIEW_EVENT_REGISTRATIONS, VIEW_AUCTION_RESULTS, VIEW_SPORTS_MAIN);
-        AppUser loggedInUser = loggedInUserService.resolve(principal);
+        verifyConfigScope(principal, id);
         return ResponseEntity.ok(auctionService.getAuctionStats(id));
     }
 
@@ -114,7 +114,7 @@ public class AuctionConfigController {
             @Valid @RequestBody AuctionConfigRequest req,
             @AuthenticationPrincipal UserPrincipal principal) {
         permissionCheckService.requireAnyPermission(principal, CREATE_EDIT_AUCTION_CONFIG);
-        AppUser loggedInUser = loggedInUserService.resolve(principal);
+        verifyConfigScope(principal, id);
         auctionService.updateConfig(id, req);
         return ResponseEntity.ok(auctionService.getConfigResponse(id));
     }
@@ -126,7 +126,7 @@ public class AuctionConfigController {
             @RequestParam String status,
             @AuthenticationPrincipal UserPrincipal principal) {
         permissionCheckService.requireAnyPermission(principal, CREATE_EDIT_LIVE_AUCTION);
-        AppUser loggedInUser = loggedInUserService.resolve(principal);
+        verifyConfigScope(principal, id);
         auctionService.updateStatus(id, status);
         return ResponseEntity.ok(auctionService.getConfigResponse(id));
     }
@@ -138,7 +138,7 @@ public class AuctionConfigController {
             @RequestParam("file") MultipartFile file,
             @AuthenticationPrincipal UserPrincipal principal) {
         permissionCheckService.requireAnyPermission(principal, CREATE_EDIT_PLAYER_POOL);
-        AppUser loggedInUser = loggedInUserService.resolve(principal);
+        verifyConfigScope(principal, id);
         return ResponseEntity.ok(csvService.uploadPlayersFromFile(id, file));
     }
 
@@ -149,7 +149,7 @@ public class AuctionConfigController {
             @Valid @RequestBody com.manacommunity.sports.dto.AuctionPlayerRequest req,
             @AuthenticationPrincipal UserPrincipal principal) {
         permissionCheckService.requireAnyPermission(principal, CREATE_EDIT_PLAYER_POOL);
-        AppUser loggedInUser = loggedInUserService.resolve(principal);
+        verifyConfigScope(principal, id);
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(AuctionPlayerController.toResponse(auctionService.createPlayer(id, req)));
     }
@@ -160,7 +160,15 @@ public class AuctionConfigController {
             @PathVariable Long id,
             @AuthenticationPrincipal UserPrincipal principal) {
         permissionCheckService.requireAnyPermission(principal, VIEW_AUCTION_CONFIG, VIEW_LIVE_AUCTION);
+        verifyConfigScope(principal, id);
         return ResponseEntity.ok(auctionService.getConfirmedRegistrationCount(id));
+    }
+
+    private void verifyConfigScope(UserPrincipal principal, Long configId) {
+        var ctx = loggedInUserService.resolveContext(principal);
+        if (!ctx.superAdmin()) {
+            auctionService.verifyConfigCommunity(configId, ctx.communityId());
+        }
     }
 }
 

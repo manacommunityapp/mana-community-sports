@@ -24,6 +24,9 @@ spring:
       enabled: false
 
 app:
+  websocket:
+    redis:
+      enabled: false
   security:
     mock-auth-enabled: false   # Use @WithMockUserPrincipal in controller tests
     jwt:

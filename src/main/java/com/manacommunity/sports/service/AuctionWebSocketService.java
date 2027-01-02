@@ -4,8 +4,9 @@ import com.manacommunity.common.enums.*;
 import com.manacommunity.sports.dto.AuctionBidResponse;
 import com.manacommunity.sports.dto.AuctionStatsResponse;
 import com.manacommunity.sports.dto.PlayerWithBidResponse;
-import lombok.RequiredArgsConstructor;
+import com.manacommunity.sports.websocket.SportsAuctionRedisPublisher;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
@@ -13,10 +14,22 @@ import java.time.LocalDateTime;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AuctionWebSocketService {
 
     private final SimpMessagingTemplate messagingTemplate;
+    private final SportsAuctionRedisPublisher redisPublisher;
+
+    public AuctionWebSocketService(SimpMessagingTemplate messagingTemplate) {
+        this(messagingTemplate, null);
+    }
+
+    @Autowired
+    public AuctionWebSocketService(
+            @Autowired(required = false) SimpMessagingTemplate messagingTemplate,
+            @Autowired(required = false) SportsAuctionRedisPublisher redisPublisher) {
+        this.messagingTemplate = messagingTemplate;
+        this.redisPublisher = redisPublisher;
+    }
 
     public record AuctionEvent(String type, Object payload, LocalDateTime timestamp) {
         public AuctionEvent(String type, Object payload) {
@@ -46,10 +59,20 @@ public class AuctionWebSocketService {
     }
 
     private void send(Long configId, AuctionEvent event) {
+        if (redisPublisher != null) {
+            redisPublisher.publishEvent(configId, event);
+            return;
+        }
+        if (messagingTemplate == null) {
+            log.trace("SimpMessagingTemplate unavailable; skipping STOMP broadcast for auction {}", configId);
+            return;
+        }
         String destination = "/topic/auction/" + configId;
+        String sportsDestination = "/topic/sports-auction/" + configId;
         try {
+            messagingTemplate.convertAndSend(sportsDestination, event);
             messagingTemplate.convertAndSend(destination, event);
-            log.debug("STOMP broadcast to {}: type={}", destination, event.type());
+            log.debug("STOMP broadcast to {} and {}: type={}", destination, sportsDestination, event.type());
         } catch (Exception ex) {
             log.error("STOMP broadcast failed to {}: type={}, error={}", destination, event.type(), ex.getMessage(), ex);
         }

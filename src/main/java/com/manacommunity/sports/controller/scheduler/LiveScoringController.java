@@ -5,7 +5,8 @@ import com.manacommunity.sports.dto.scheduler.BallEventRequest;
 import com.manacommunity.sports.dto.scheduler.BallEventResponse;
 import com.manacommunity.sports.dto.scheduler.LiveMatchStateResponse;
 import com.manacommunity.sports.service.scheduler.LiveScoringService;
-import lombok.RequiredArgsConstructor;
+import com.manacommunity.sports.websocket.SportsMatchRedisPublisher;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -15,21 +16,32 @@ import org.springframework.web.bind.annotation.*;
 import java.security.Principal;
 
 @RestController
-@RequiredArgsConstructor
 public class LiveScoringController {
 
     private final LiveScoringService liveScoringService;
     private final SimpMessagingTemplate messagingTemplate;
+    private final SportsMatchRedisPublisher redisPublisher;
+
+    public LiveScoringController(LiveScoringService liveScoringService, SimpMessagingTemplate messagingTemplate) {
+        this(liveScoringService, messagingTemplate, null);
+    }
+
+    @Autowired
+    public LiveScoringController(
+            LiveScoringService liveScoringService,
+            SimpMessagingTemplate messagingTemplate,
+            @Autowired(required = false) SportsMatchRedisPublisher redisPublisher) {
+        this.liveScoringService = liveScoringService;
+        this.messagingTemplate = messagingTemplate;
+        this.redisPublisher = redisPublisher;
+    }
 
     @MessageMapping("/match/{matchId}/ball")
     public void handleBallEvent(@DestinationVariable Long matchId, BallEventRequest req, Principal principal) {
         if (principal == null) throw new org.springframework.security.access.AccessDeniedException("Authentication required");
         Long userId = Long.parseLong(principal.getName());
         BallEventResponse response = liveScoringService.recordBall(req, userId);
-        messagingTemplate.convertAndSend("/topic/match/" + matchId, response);
-
-        LiveMatchStateResponse state = liveScoringService.getMatchState(matchId);
-        messagingTemplate.convertAndSend("/topic/match/" + matchId + "/state", state);
+        broadcastBallAndState(matchId, response, liveScoringService.getMatchState(matchId));
     }
 
     @MessageMapping("/match/{matchId}/undo")
@@ -39,8 +51,7 @@ public class LiveScoringController {
         BallEventResponse response = liveScoringService.undoLastBall(matchId, inningsNumber);
         messagingTemplate.convertAndSend("/topic/match/" + matchId + "/undo", response);
 
-        LiveMatchStateResponse state = liveScoringService.getMatchState(matchId);
-        messagingTemplate.convertAndSend("/topic/match/" + matchId + "/state", state);
+        broadcastState(matchId, liveScoringService.getMatchState(matchId));
     }
 
     @MessageMapping("/match/{matchId}/startInnings")
@@ -49,8 +60,7 @@ public class LiveScoringController {
         Integer inningsNumber = payload.getOrDefault("inningsNumber", 1);
         liveScoringService.startInnings(matchId, inningsNumber);
 
-        LiveMatchStateResponse state = liveScoringService.getMatchState(matchId);
-        messagingTemplate.convertAndSend("/topic/match/" + matchId + "/state", state);
+        broadcastState(matchId, liveScoringService.getMatchState(matchId));
     }
 
     @GetMapping("/api/tournament/match/{matchId}/live")
@@ -62,9 +72,7 @@ public class LiveScoringController {
     @PreAuthorize("hasAnyRole('ADMIN','SPORTS_ADMIN','SPORTS_REFEREE','SUPER_ADMIN')")
     public BallEventResponse recordBallRest(@PathVariable Long matchId, @RequestBody BallEventRequest req) {
         BallEventResponse response = liveScoringService.recordBall(req, null);
-        messagingTemplate.convertAndSend("/topic/match/" + matchId, response);
-        LiveMatchStateResponse state = liveScoringService.getMatchState(matchId);
-        messagingTemplate.convertAndSend("/topic/match/" + matchId + "/state", state);
+        broadcastBallAndState(matchId, response, liveScoringService.getMatchState(matchId));
         return response;
     }
 
@@ -73,9 +81,26 @@ public class LiveScoringController {
     public BallEventResponse undoBallRest(@PathVariable Long matchId, @RequestParam(defaultValue = "1") Integer inningsNumber) {
         BallEventResponse response = liveScoringService.undoLastBall(matchId, inningsNumber);
         messagingTemplate.convertAndSend("/topic/match/" + matchId + "/undo", response);
-        LiveMatchStateResponse state = liveScoringService.getMatchState(matchId);
-        messagingTemplate.convertAndSend("/topic/match/" + matchId + "/state", state);
+        broadcastState(matchId, liveScoringService.getMatchState(matchId));
         return response;
+    }
+
+    private void broadcastBallAndState(Long matchId, BallEventResponse ball, LiveMatchStateResponse state) {
+        if (redisPublisher != null) {
+            redisPublisher.publishEvent(state, matchId, ball);
+            return;
+        }
+        messagingTemplate.convertAndSend("/topic/match/" + matchId, ball);
+        broadcastState(matchId, state);
+    }
+
+    private void broadcastState(Long matchId, LiveMatchStateResponse state) {
+        if (redisPublisher != null) {
+            redisPublisher.publishEvent(state, matchId);
+            return;
+        }
+        messagingTemplate.convertAndSend("/topic/match/" + matchId + "/state", state);
+        messagingTemplate.convertAndSend("/topic/matches/" + matchId + "/live", state);
     }
 }
 

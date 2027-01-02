@@ -323,14 +323,17 @@ public class SportsController {
 
     @GetMapping({"/events/community", "/tournaments/community"})
     public ResponseEntity<List<SportsEventResponse>> getCommunityTournaments(
-            @RequestParam Long communityId,
+            @RequestParam(required = false) Long communityId,
             @RequestParam(required = false, defaultValue = "false") boolean includeInactive,
             @AuthenticationPrincipal UserPrincipal principal) {
         permissionCheckService.requireAnyPermission(principal, VIEW_SPORTS_MAIN);
         ResolvedUser ctx = loggedInUserService.resolveContext(principal);
         Long targetCommunityId = ctx.scopeCommunityId(communityId);
-        if (!ctx.superAdmin() && (targetCommunityId == null || !targetCommunityId.equals(communityId))) {
+        if (!ctx.superAdmin() && communityId != null && !communityId.equals(targetCommunityId)) {
             throw new UnauthorizedActionException("You can only access your own community's tournaments.");
+        }
+        if (targetCommunityId == null) {
+            return ResponseEntity.ok(Collections.emptyList());
         }
         List<SportsEvent> events = includeInactive
                 ? eventService.getCommunityEventsIncludingInactive(targetCommunityId)

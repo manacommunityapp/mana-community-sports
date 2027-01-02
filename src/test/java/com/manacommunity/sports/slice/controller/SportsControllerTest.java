@@ -102,5 +102,19 @@ class SportsControllerTest extends BaseWebMvcTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.content").isArray());
         }
+
+        @Test
+        @WithMockUserPrincipal(role = "ADMIN")
+        @DisplayName("GET /api/sports/tournaments/community works without communityId param")
+        void communityTournaments_withoutCommunityIdParam_returns200() throws Exception {
+            when(loggedInUserService.resolveContext(any()))
+                    .thenReturn(new LoggedInUserService.ResolvedUser(TestDataBuilder.adminUser(), false, 1L));
+            doNothing().when(permissionCheckService).requireAnyPermission(any(), any());
+            when(eventService.getCommunityEvents(1L)).thenReturn(List.of());
+
+            mockMvc.perform(get("/api/sports/tournaments/community"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$").isArray());
+        }
     }
 }

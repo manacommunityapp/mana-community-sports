@@ -5,6 +5,7 @@ import com.manacommunity.sports.dto.scheduler.*;
 import com.manacommunity.sports.dto.scheduler.LiveMatchStateResponse.*;
 import com.manacommunity.common.exception.ResourceNotFoundException;
 import com.manacommunity.sports.model.AuctionPlayer;
+import com.manacommunity.sports.model.AuctionTeam;
 import com.manacommunity.sports.model.scheduler.*;
 import com.manacommunity.sports.repository.AuctionPlayerRepository;
 import com.manacommunity.sports.repository.scheduler.MatchBallEventRepository;
@@ -61,10 +62,16 @@ public class LiveScoringService {
         int ballInOver = legalBalls > 0 ? ((legalBalls - 1) % 6) + 1 : 0;
         String totalOvers = overNumber + "." + ballInOver;
 
-        AuctionPlayer batsman = playerRepo.findById(req.batsmanId())
-            .orElseThrow(() -> new ResourceNotFoundException("Player", req.batsmanId()));
-        AuctionPlayer bowler = playerRepo.findById(req.bowlerId())
-            .orElseThrow(() -> new ResourceNotFoundException("Player", req.bowlerId()));
+        int innings = req.inningsNumber() != null ? req.inningsNumber() : 1;
+        AuctionTeam batTeam = innings == 2 ? match.getTeamB() : match.getTeamA();
+        AuctionTeam bowlTeam = innings == 2 ? match.getTeamA() : match.getTeamB();
+
+        AuctionPlayer batsman = req.batsmanId() != null
+            ? playerRepo.findById(req.batsmanId()).orElseThrow(() -> new ResourceNotFoundException("Player", req.batsmanId()))
+            : resolveFallbackPlayer(batTeam, 0, "Batter", innings == 2 ? "Team B" : "Team A");
+        AuctionPlayer bowler = req.bowlerId() != null
+            ? playerRepo.findById(req.bowlerId()).orElseThrow(() -> new ResourceNotFoundException("Player", req.bowlerId()))
+            : resolveFallbackPlayer(bowlTeam, 0, "Bowler", innings == 2 ? "Team A" : "Team B");
         AuctionPlayer nonStriker = req.nonStrikerId() != null
             ? playerRepo.findById(req.nonStrikerId()).orElse(null) : null;
         AuctionPlayer dismissedPlayer = req.dismissedPlayerId() != null
@@ -301,6 +308,26 @@ public class LiveScoringService {
             totalRuns, totalWickets, totalOvers, runRate,
             batterList, bowlerList, currentOverBalls
         );
+    }
+
+    private AuctionPlayer resolveFallbackPlayer(AuctionTeam team, int preferredIndex, String role, String sideName) {
+        if (team != null && team.getConfig() != null) {
+            List<AuctionPlayer> squad = playerRepo.findByConfigId(team.getConfig().getId()).stream()
+                .filter(p -> p.getAssignedTeam() != null && Objects.equals(p.getAssignedTeam().getId(), team.getId()))
+                .toList();
+            if (!squad.isEmpty()) {
+                return squad.get(Math.min(preferredIndex, squad.size() - 1));
+            }
+        }
+        return playerRepo.save(AuctionPlayer.builder()
+            .config(team != null ? team.getConfig() : null)
+            .category("GENERAL")
+            .playerName(role + " (" + (team != null ? team.getTeamName() : sideName) + ")")
+            .status(AuctionPlayer.PlayerStatus.SOLD)
+            .basePrice(0)
+            .queueOrder(0)
+            .assignedTeam(team)
+            .build());
     }
 
     private String formatBallShort(MatchBallEvent b) {
