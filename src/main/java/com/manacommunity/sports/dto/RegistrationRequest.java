@@ -25,6 +25,14 @@ public class RegistrationRequest {
     Integer age;
     String role;
     Long partnerUserId;
+    Long familyMemberId;
+    String gender;
+    String dateOfBirth;
+    Long formatId;
+    Long partnerFamilyMemberId;
+    Long participantUserId;
+    Boolean lookingForPartner;
+    String cricHeroesUrl;
 
     /**
      * Google reCAPTCHA token from the public registration form. Only verified

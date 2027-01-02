@@ -42,6 +42,20 @@ public class SportsMatchRedisPublisher {
         publishEvent(eventPayload, matchId, null);
     }
 
+    public void publishSerializedStrict(String json, Long matchId) {
+        if (matchId == null || json == null) {
+            return;
+        }
+        if (redisPubSubEnabled && redisTemplate != null) {
+            redisTemplate.convertAndSend(MATCH_EVENTS_CHANNEL, json);
+            return;
+        }
+        if (localMessagingTemplate != null) {
+            localMessagingTemplate.convertAndSend("/topic/match/" + matchId + "/state", json);
+            localMessagingTemplate.convertAndSend("/topic/matches/" + matchId + "/live", json);
+        }
+    }
+
     public void publishEvent(Object eventPayload, Long matchId, Object lastBall) {
         if (matchId == null) {
             return;

@@ -49,6 +49,10 @@ public class PlayerCategory {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "community_id")
     private Community community;
+
+    public String getCategoryType() {
+        return category_type;
+    }
 }
 
 

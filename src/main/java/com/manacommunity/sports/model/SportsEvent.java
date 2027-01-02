@@ -49,6 +49,12 @@ public class SportsEvent {
     @Column(name = "min_age", nullable = false)
     private Integer minAge;
 
+    @Column(name = "required_teams")
+    private Integer requiredTeams;
+
+    @Column(name = "registration_fee", precision = 12, scale = 2)
+    private java.math.BigDecimal registrationFee;
+
     @Column(name = "max_age", nullable = false)
     private Integer maxAge;
 
@@ -75,6 +81,18 @@ public class SportsEvent {
     @Column(name = "admin_approval_required", nullable = false)
     @Builder.Default
     private Boolean adminApprovalRequired = true;
+
+    @Column(name = "mandatory_mixed_doubles", nullable = false)
+    @Builder.Default
+    private Boolean mandatoryMixedDoubles = true;
+
+    @Column(name = "allow_higher_age_category", nullable = false)
+    @Builder.Default
+    private Boolean allowHigherAgeCategory = true;
+
+    @Column(name = "allow_multiple_categories", nullable = false)
+    @Builder.Default
+    private Boolean allowMultipleCategories = true;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -164,6 +182,20 @@ public class SportsEvent {
     @Column(name = "auction_enabled")
     private Boolean auctionEnabled;
 
+    @Column(name = "show_in_feed")
+    private Boolean showInFeed;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "feed_post_policy", length = 30)
+    private FeedPostPolicy feedPostPolicy;
+
+    @Column(name = "feed_post_stages", length = 255)
+    private String feedPostStages;
+
+    @Column(name = "captain_nomination_open", nullable = false)
+    @Builder.Default
+    private Boolean captainNominationOpen = false;
+
     // URL or inline base64 data-URI — see Tournament.bannerImage; must be TEXT
     // to avoid the default varchar(255) overflow (SQLSTATE 22001).
     @Column(columnDefinition = "TEXT")
@@ -185,6 +217,10 @@ public class SportsEvent {
     @JsonIgnoreProperties({"sportsEvents"})
     private Tournament tournament;
 
+    @OneToMany(mappedBy = "event", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private List<SportsEventFormat> eventFormats = new ArrayList<>();
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
@@ -199,7 +235,7 @@ public class SportsEvent {
         updatedAt = LocalDateTime.now();
     }
 
-    public enum EventStatus { DRAFT, REGISTRATION_OPEN, REGISTRATION_CLOSED, LIVE, COMPLETED, CANCELLED }
+    public enum EventStatus { DRAFT, REGISTRATION_OPEN, REGISTRATION_CLOSED, READY_TO_START, LIVE, IN_PROGRESS, COMPLETED, CANCELLED, ON_HOLD }
     public enum AuctionEventStatus { DRAFT, ACTIVE, LIVE, COMPLETED, CANCELLED }
     public enum MatchFormat { SINGLES, DOUBLES, MIXED_DOUBLES, TEAM }
     public enum TournamentType { KNOCKOUT, ROUND_ROBIN, LEAGUE, KNOCKOUT_SINGLE, KNOCKOUT_DOUBLE, GROUP_PLAYOFF, CUSTOM }

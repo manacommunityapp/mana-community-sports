@@ -25,6 +25,10 @@ public class SportsNotificationScheduler {
     @JoinColumn(name = "tournament_id")
     private Tournament tournament;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "community_id")
+    private com.manacommunity.common.model.Community community;
+
     @Column(name = "trigger_key", length = 50)
     private String triggerKey; // '7d', '1d', etc.
 

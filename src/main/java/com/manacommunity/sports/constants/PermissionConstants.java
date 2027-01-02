@@ -71,6 +71,10 @@ public final class PermissionConstants {
     public static final String VIEW_AUCTION_RESULTS      = "View Auction Results";
     public static final String CREATE_EDIT_AUCTION_RESULTS = "Create/Edit Auction Results";
     public static final String DELETE_AUCTION_RESULTS    = "Delete Auction Results";
+    // Analytics & Fan Picks
+    public static final String VIEW_SPORTS_ANALYTICS     = "View Sports Analytics";
+    public static final String MANAGE_FAN_PICKS          = "Manage Fan Picks";
+    public static final String VIEW_FAN_PICKS            = "View Fan Picks";
 
     // ──── MARKETPLACE ───────────────────────────────────────────────
     public static final String VIEW_MARKETPLACE = "View Marketplace";

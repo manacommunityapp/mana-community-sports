@@ -93,6 +93,20 @@ public class Tournament {
     @Column(name = "registration_status", length = 20)
     private EventStatus registrationStatus;
 
+    private Boolean showInFeed;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "feed_post_policy", length = 30)
+    private FeedPostPolicy feedPostPolicy;
+
+    @Column(name = "feed_post_stages", length = 255)
+    private String feedPostStages;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "created_by")
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
+    private com.manacommunity.common.user.model.AppUser createdBy;
+
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -125,7 +139,7 @@ public class Tournament {
         updatedAt = LocalDateTime.now();
     }
 
-    public enum EventStatus { DRAFT, REGISTRATION_OPEN, REGISTRATION_CLOSED, LIVE, COMPLETED, CANCELLED }
+    public enum EventStatus { DRAFT, REGISTRATION_OPEN, REGISTRATION_CLOSED, READY_TO_START, LIVE, IN_PROGRESS, COMPLETED, CANCELLED, ON_HOLD }
     public enum AuctionEventStatus { DRAFT, ACTIVE, LIVE, COMPLETED, CANCELLED }
     public enum MatchFormat { SINGLES, DOUBLES, MIXED_DOUBLES, TEAM }
     public enum TournamentType { KNOCKOUT, ROUND_ROBIN, LEAGUE, KNOCKOUT_SINGLE, KNOCKOUT_DOUBLE, GROUP_PLAYOFF, CUSTOM }
